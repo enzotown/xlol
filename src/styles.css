@@ -61,8 +61,40 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+@theme {
+  --font-display: "Rajdhani", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --color-neon-cyan: oklch(0.85 0.14 200);
+  --color-neon-fuchsia: oklch(0.7 0.28 330);
+}
+
 :root {
   --radius: 0.625rem;
+  --background: oklch(0.1 0.01 260);
+  --foreground: oklch(0.96 0.01 250);
+  --card: oklch(0.13 0.015 260);
+  --card-foreground: oklch(0.96 0.01 250);
+  --popover: oklch(0.13 0.015 260);
+  --popover-foreground: oklch(0.96 0.01 250);
+  --primary: oklch(0.85 0.14 200);
+  --primary-foreground: oklch(0.1 0.01 260);
+  --secondary: oklch(0.18 0.02 265);
+  --secondary-foreground: oklch(0.96 0.01 250);
+  --muted: oklch(0.18 0.02 265);
+  --muted-foreground: oklch(0.6 0.02 260);
+  --accent: oklch(0.2 0.05 200);
+  --accent-foreground: oklch(0.85 0.14 200);
+  --destructive: oklch(0.6 0.22 25);
+  --destructive-foreground: oklch(0.96 0.01 250);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.85 0.14 200);
+}
+
+/*
+
+Legacy light palette kept below for reference (unused):
+:root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
   --card: oklch(1 0 0);
