@@ -88,7 +88,7 @@ async function handleProxy(request: Request): Promise<Response> {
           "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         "accept-language": "en-US,en;q=0.9",
       },
-      body: request.method === "POST" ? await request.text() : undefined,
+      body: request.method === "POST" ? await request.text() : null,
       redirect: "follow",
     });
   } catch {
