@@ -1,20 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Nebula — Gaming Web Proxy Browser" },
+      { title: "Nebula VPN — Gaming Proxy Browser" },
       {
         name: "description",
         content:
-          "Nebula is a neon gaming-style web proxy browser. Enter any URL and browse it through a secure proxied channel.",
+          "Nebula is a neon gaming VPN proxy browser. Pick a node, connect the tunnel, and browse any site through an encrypted proxied channel.",
       },
-      { property: "og:title", content: "Nebula — Gaming Web Proxy Browser" },
+      { property: "og:title", content: "Nebula VPN — Gaming Proxy Browser" },
       {
         property: "og:description",
         content:
-          "Nebula is a neon gaming-style web proxy browser. Enter any URL and browse it through a secure proxied channel.",
+          "Nebula is a neon gaming VPN proxy browser. Pick a node, connect the tunnel, and browse any site through an encrypted proxied channel.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -49,6 +49,26 @@ const QUICK_LINKS = [
   { label: "Wikipedia", letter: "W", url: "https://www.wikipedia.org" },
 ];
 
+type Node = {
+  id: string;
+  city: string;
+  country: string;
+  flag: string;
+  ping: number;
+  load: number;
+};
+
+const NODES: Node[] = [
+  { id: "US-EAST-01", city: "New York", country: "USA", flag: "🇺🇸", ping: 12, load: 24 },
+  { id: "US-WEST-04", city: "Los Angeles", country: "USA", flag: "🇺🇸", ping: 38, load: 41 },
+  { id: "EU-NORTH-02", city: "Stockholm", country: "Sweden", flag: "🇸🇪", ping: 21, load: 18 },
+  { id: "EU-WEST-07", city: "Amsterdam", country: "Netherlands", flag: "🇳🇱", ping: 27, load: 55 },
+  { id: "UK-LDN-03", city: "London", country: "UK", flag: "🇬🇧", ping: 31, load: 33 },
+  { id: "AP-JP-05", city: "Tokyo", country: "Japan", flag: "🇯🇵", ping: 96, load: 62 },
+  { id: "AP-SG-01", city: "Singapore", country: "Singapore", flag: "🇸🇬", ping: 112, load: 29 },
+  { id: "SA-BR-02", city: "São Paulo", country: "Brazil", flag: "🇧🇷", ping: 84, load: 47 },
+];
+
 function GlobeIcon() {
   return (
     <svg
@@ -66,13 +86,104 @@ function GlobeIcon() {
   );
 }
 
+function ShieldIcon({ className = "h-6 w-6" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 3l7 3v6c0 4.4-3 8.2-7 9-4-.8-7-4.6-7-9V6l7-3z" />
+      <path d="M9.5 12.2l1.8 1.8 3.4-3.6" />
+    </svg>
+  );
+}
+
+function fakeIp(seed: string) {
+  let h = 0;
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) % 100000;
+  return `${(h % 200) + 23}.${(h % 251) + 2}.${(h % 199) + 11}.${(h % 240) + 5}`;
+}
+
+function formatTime(sec: number) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+type Status = "off" | "connecting" | "on";
+
 function Index() {
   const [input, setInput] = useState("");
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // VPN state
+  const [status, setStatus] = useState<Status>("off");
+  const [node, setNode] = useState<Node>(NODES[0]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [uptime, setUptime] = useState(0);
+  const [ping, setPing] = useState(node.ping);
+  const [down, setDown] = useState(0);
+  const [up, setUp] = useState(0);
+  const [killSwitch, setKillSwitch] = useState(true);
+  const [blockAds, setBlockAds] = useState(true);
+  const [blocked, setBlocked] = useState(0);
+  const [log, setLog] = useState<string[]>([]);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const pushLog = (line: string) =>
+    setLog((l) => [`> ${line}`, ...l].slice(0, 6));
+
+  // Live telemetry while connected
+  useEffect(() => {
+    if (status !== "on") return;
+    timer.current = setInterval(() => {
+      setUptime((t) => t + 1);
+      setPing(Math.max(4, node.ping + Math.round((Math.random() - 0.5) * 10)));
+      setDown(Number((40 + Math.random() * 180).toFixed(1)));
+      setUp(Number((10 + Math.random() * 60).toFixed(1)));
+      if (blockAds && Math.random() > 0.6)
+        setBlocked((b) => b + Math.ceil(Math.random() * 3));
+    }, 1000);
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+    };
+  }, [status, node, blockAds]);
+
+  const connect = (target: Node = node) => {
+    setNode(target);
+    setStatus("connecting");
+    setUptime(0);
+    setBlocked(0);
+    pushLog(`handshake → ${target.id} (${target.city})`);
+    setTimeout(() => pushLog("key exchange: ChaCha20-Poly1305 OK"), 500);
+    setTimeout(() => {
+      setStatus("on");
+      pushLog(`tunnel established · exit ip ${fakeIp(target.id)}`);
+    }, 1400);
+  };
+
+  const disconnect = () => {
+    setStatus("off");
+    setUptime(0);
+    setDown(0);
+    setUp(0);
+    pushLog("tunnel closed · traffic unprotected");
+    if (killSwitch) setCurrent(null);
+  };
+
   const go = (raw: string) => {
+    if (status !== "on" && killSwitch) {
+      setError("Kill switch active — connect the tunnel before browsing.");
+      return;
+    }
     const url = normalizeUrl(raw);
     if (!url) {
       setError("Invalid target — enter a valid address, e.g. twitch.tv");
@@ -82,12 +193,15 @@ function Index() {
     setCurrent(url);
     setInput(url);
     setLoading(true);
+    pushLog(`route ${new URL(url).hostname} via ${node.id}`);
   };
 
+  const exitIp = status === "on" ? fakeIp(node.id) : "—.—.—.—";
+
+  /* ---------------- Browsing view ---------------- */
   if (current) {
     return (
       <div className="flex h-screen flex-col bg-background font-display text-foreground">
-        {/* Browser chrome */}
         <div className="border-b border-border bg-card">
           <div className="flex items-center gap-3 px-4 py-2.5">
             <button
@@ -120,10 +234,37 @@ function Index() {
               </button>
             </form>
           </div>
+          {/* VPN status strip */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border bg-muted/30 px-4 py-1.5 font-mono text-[11px]">
+            <span className="flex items-center gap-1.5 text-green-400">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green-400" />
+              {status === "on" ? "PROTECTED" : "UNPROTECTED"}
+            </span>
+            <span className="text-muted-foreground">
+              {node.flag} {node.id}
+            </span>
+            <span className="text-neon-cyan/70">EXIT {exitIp}</span>
+            <span className="text-muted-foreground">{ping} ms</span>
+            <span className="text-neon-fuchsia/70">↓ {down} Mb/s</span>
+            <span className="text-muted-foreground">
+              SESSION {formatTime(uptime)}
+            </span>
+            {blockAds && (
+              <span className="text-muted-foreground">
+                BLOCKED {blocked}
+              </span>
+            )}
+            <button
+              onClick={disconnect}
+              className="ml-auto rounded border border-destructive/50 px-2 py-0.5 font-bold uppercase tracking-widest text-destructive hover:bg-destructive/10"
+            >
+              Disconnect
+            </button>
+          </div>
           {loading && (
             <div className="flex items-center gap-2 border-t border-border bg-muted/40 px-4 py-1.5 font-mono text-xs text-neon-cyan">
               <span className="h-2 w-2 animate-pulse rounded-full bg-neon-cyan" />
-              Establishing tunnel → {current}
+              Tunneling → {current}
             </div>
           )}
         </div>
@@ -139,124 +280,279 @@ function Index() {
     );
   }
 
-  return (
-    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-background font-display">
-      {/* Ambient glows */}
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-neon-cyan/10 blur-[120px]" />
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[400px] w-[400px] -translate-y-1/2 translate-x-[-40%] rounded-full bg-neon-fuchsia/10 blur-[100px]" />
+  /* ---------------- Dashboard ---------------- */
+  const statusColor =
+    status === "on"
+      ? "text-green-400"
+      : status === "connecting"
+        ? "text-neon-cyan"
+        : "text-muted-foreground";
 
-      <div className="relative flex w-full max-w-4xl flex-col items-center gap-12 px-6 py-16">
-        {/* Logo */}
+  return (
+    <div className="relative min-h-screen w-full overflow-hidden bg-background font-display">
+      <div className="pointer-events-none absolute left-1/2 top-0 h-[600px] w-[600px] -translate-x-1/2 rounded-full bg-neon-cyan/10 blur-[120px]" />
+      <div className="pointer-events-none absolute bottom-0 left-1/4 h-[400px] w-[400px] rounded-full bg-neon-fuchsia/10 blur-[100px]" />
+
+      <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-10 px-6 py-12">
+        {/* Header */}
         <div className="flex flex-col items-center gap-2">
-          <h1 className="bg-gradient-to-b from-foreground to-muted-foreground bg-clip-text text-6xl font-bold uppercase tracking-[0.2em] text-transparent drop-shadow-[0_0_15px_rgba(255,255,255,0.3)]">
-            Nebula
+          <h1 className="bg-gradient-to-b from-foreground to-muted-foreground bg-clip-text text-5xl font-bold uppercase tracking-[0.2em] text-transparent drop-shadow-[0_0_15px_rgba(255,255,255,0.3)]">
+            Nebula VPN
           </h1>
-          <p className="text-xs font-semibold uppercase tracking-[0.5em] text-neon-cyan opacity-80">
-            Secure Access Protocol
+          <p className="text-[10px] font-semibold uppercase tracking-[0.5em] text-neon-cyan opacity-80">
+            Encrypted Gaming Tunnel
           </p>
         </div>
 
-        {/* Address bar */}
-        <form
-          className="group relative w-full max-w-2xl"
-          onSubmit={(e) => {
-            e.preventDefault();
-            go(input);
-          }}
-        >
-          <div className="absolute -inset-1 rounded-lg bg-gradient-to-r from-neon-cyan to-neon-fuchsia opacity-25 blur-md transition duration-500 group-hover:opacity-50" />
-          <div className="relative flex items-center overflow-hidden rounded-lg border border-border bg-card/80 backdrop-blur-xl">
-            <div className="py-5 pl-6 pr-4 text-neon-cyan">
-              <GlobeIcon />
-            </div>
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Enter URL to browse anonymously..."
-              className="w-full border-none bg-transparent py-5 font-mono text-xl text-foreground outline-none placeholder:text-muted-foreground/60"
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-            />
+        <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+          {/* VPN control panel */}
+          <div className="flex flex-col gap-4 rounded-xl border border-border bg-card/70 p-5 backdrop-blur-xl">
+            {/* Power button */}
             <button
-              type="submit"
-              className="bg-foreground px-8 py-5 font-bold uppercase tracking-widest text-background transition-colors duration-300 hover:bg-neon-cyan"
+              onClick={() => (status === "off" ? connect() : disconnect())}
+              className="group relative mx-auto mt-2 flex h-40 w-40 items-center justify-center rounded-full"
             >
-              Execute
-            </button>
-          </div>
-
-          {/* Status line */}
-          <div className="absolute -bottom-8 left-0 right-0 flex justify-between px-2 text-[10px] font-bold uppercase tracking-tighter text-muted-foreground">
-            <div className="flex gap-4">
-              <span className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green-500" />
-                System Online
-              </span>
-              <span className="text-neon-cyan/50">Node: US-EAST-01</span>
-            </div>
-            <span className="text-neon-fuchsia/50">
-              Encrypted Channel: 256-bit AES
-            </span>
-          </div>
-        </form>
-
-        {error && (
-          <p className="-mt-6 font-mono text-sm text-destructive">{error}</p>
-        )}
-
-        {/* Quick tiles */}
-        <div className="mt-4 grid w-full grid-cols-2 gap-4 md:grid-cols-4">
-          {QUICK_LINKS.map((q, i) => (
-            <button
-              key={q.url}
-              onClick={() => go(q.url)}
-              className={`group relative rounded-lg border border-border bg-secondary/40 p-1 transition-all duration-300 ${
-                i % 2 === 0
-                  ? "hover:border-neon-cyan/50"
-                  : "hover:border-neon-fuchsia/50"
-              }`}
-            >
-              <div className="flex flex-col items-center justify-center gap-3 py-6">
-                <div
-                  className={`flex h-12 w-12 items-center justify-center rounded border border-border bg-background transition-shadow ${
-                    i % 2 === 0
-                      ? "group-hover:shadow-[0_0_15px_rgba(34,211,238,0.25)]"
-                      : "group-hover:shadow-[0_0_15px_rgba(217,70,239,0.25)]"
-                  }`}
-                >
-                  <span className="text-2xl font-bold text-foreground">
-                    {q.letter}
-                  </span>
-                </div>
-                <span
-                  className={`text-xs font-semibold uppercase tracking-widest text-muted-foreground ${
-                    i % 2 === 0
-                      ? "group-hover:text-neon-cyan"
-                      : "group-hover:text-neon-fuchsia"
-                  }`}
-                >
-                  {q.label}
+              <span
+                className={`absolute inset-0 rounded-full border-2 transition-all duration-500 ${
+                  status === "on"
+                    ? "border-green-400 shadow-[0_0_45px_rgba(74,222,128,0.45)]"
+                    : status === "connecting"
+                      ? "animate-spin border-dashed border-neon-cyan"
+                      : "border-border group-hover:border-neon-fuchsia/60"
+                }`}
+              />
+              <span
+                className={`absolute inset-4 rounded-full border transition-colors ${
+                  status === "on" ? "border-green-400/30" : "border-border/60"
+                }`}
+              />
+              <span className={`flex flex-col items-center gap-2 ${statusColor}`}>
+                <ShieldIcon className="h-10 w-10" />
+                <span className="font-mono text-xs font-bold uppercase tracking-[0.25em]">
+                  {status === "on"
+                    ? "Connected"
+                    : status === "connecting"
+                      ? "Linking"
+                      : "Off"}
                 </span>
-              </div>
+              </span>
             </button>
-          ))}
-        </div>
 
-        {/* Corner accents */}
-        <div className="pointer-events-none absolute left-4 top-4 h-24 w-24 border-l-2 border-t-2 border-border" />
-        <div className="pointer-events-none absolute right-4 top-4 h-24 w-24 border-r-2 border-t-2 border-border text-right">
-          <div className="mr-2 mt-2 font-mono text-[10px] text-muted-foreground">
-            SECURE_OS v4.0.2
+            <div className="text-center font-mono text-xs text-muted-foreground">
+              SESSION {formatTime(uptime)}
+            </div>
+
+            {/* Node selector */}
+            <div className="relative">
+              <button
+                onClick={() => setPickerOpen((o) => !o)}
+                className="flex w-full items-center justify-between rounded-lg border border-border bg-secondary/40 px-4 py-3 text-left transition-colors hover:border-neon-cyan/50"
+              >
+                <span className="flex items-center gap-3">
+                  <span className="text-xl">{node.flag}</span>
+                  <span>
+                    <span className="block text-sm font-semibold">
+                      {node.city}
+                    </span>
+                    <span className="block font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                      {node.id}
+                    </span>
+                  </span>
+                </span>
+                <span className="font-mono text-xs text-neon-cyan">
+                  {node.ping} ms
+                </span>
+              </button>
+              {pickerOpen && (
+                <div className="absolute z-20 mt-2 max-h-72 w-full overflow-auto rounded-lg border border-border bg-card p-1 shadow-xl">
+                  {NODES.map((n) => (
+                    <button
+                      key={n.id}
+                      onClick={() => {
+                        setPickerOpen(false);
+                        if (status === "off") setNode(n);
+                        else connect(n);
+                      }}
+                      className="flex w-full items-center justify-between rounded px-3 py-2 text-left hover:bg-secondary/60"
+                    >
+                      <span className="flex items-center gap-2 text-sm">
+                        <span>{n.flag}</span>
+                        <span>{n.city}</span>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {n.country}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-3 font-mono text-[10px]">
+                        <span className="text-muted-foreground">
+                          {n.load}% load
+                        </span>
+                        <span className="text-neon-cyan">{n.ping} ms</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Toggles */}
+            {[
+              {
+                label: "Kill switch",
+                desc: "Block browsing when tunnel is down",
+                on: killSwitch,
+                set: setKillSwitch,
+              },
+              {
+                label: "Ad & tracker shield",
+                desc: "Filter known trackers",
+                on: blockAds,
+                set: setBlockAds,
+              },
+            ].map((t) => (
+              <button
+                key={t.label}
+                onClick={() => t.set(!t.on)}
+                className="flex items-center justify-between rounded-lg border border-border bg-secondary/30 px-4 py-3 text-left"
+              >
+                <span>
+                  <span className="block text-xs font-semibold uppercase tracking-widest">
+                    {t.label}
+                  </span>
+                  <span className="block text-[10px] text-muted-foreground">
+                    {t.desc}
+                  </span>
+                </span>
+                <span
+                  className={`relative h-5 w-10 rounded-full transition-colors ${
+                    t.on ? "bg-neon-cyan/70" : "bg-muted"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-background transition-all ${
+                      t.on ? "left-5" : "left-0.5"
+                    }`}
+                  />
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* Right column */}
+          <div className="flex flex-col gap-6">
+            {/* Stats */}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {[
+                { k: "Exit IP", v: exitIp, c: "text-neon-cyan" },
+                { k: "Ping", v: `${status === "on" ? ping : 0} ms`, c: "text-foreground" },
+                { k: "Download", v: `${down} Mb/s`, c: "text-neon-fuchsia" },
+                { k: "Trackers blocked", v: String(blocked), c: "text-foreground" },
+              ].map((s) => (
+                <div
+                  key={s.k}
+                  className="rounded-lg border border-border bg-card/60 px-4 py-3 backdrop-blur"
+                >
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                    {s.k}
+                  </div>
+                  <div className={`mt-1 font-mono text-sm ${s.c}`}>{s.v}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Address bar */}
+            <form
+              className="group relative w-full"
+              onSubmit={(e) => {
+                e.preventDefault();
+                go(input);
+              }}
+            >
+              <div className="absolute -inset-1 rounded-lg bg-gradient-to-r from-neon-cyan to-neon-fuchsia opacity-25 blur-md transition duration-500 group-hover:opacity-50" />
+              <div className="relative flex items-center overflow-hidden rounded-lg border border-border bg-card/80 backdrop-blur-xl">
+                <div className="py-4 pl-5 pr-3 text-neon-cyan">
+                  <GlobeIcon />
+                </div>
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={
+                    status === "on"
+                      ? "Enter URL — routed through the tunnel..."
+                      : "Connect the tunnel to browse..."
+                  }
+                  className="w-full border-none bg-transparent py-4 font-mono text-lg text-foreground outline-none placeholder:text-muted-foreground/60"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                />
+                <button
+                  type="submit"
+                  className="bg-foreground px-7 py-4 font-bold uppercase tracking-widest text-background transition-colors duration-300 hover:bg-neon-cyan"
+                >
+                  Execute
+                </button>
+              </div>
+            </form>
+
+            {error && (
+              <p className="font-mono text-sm text-destructive">{error}</p>
+            )}
+
+            {/* Quick tiles */}
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {QUICK_LINKS.map((q, i) => (
+                <button
+                  key={q.url}
+                  onClick={() => go(q.url)}
+                  className={`group relative rounded-lg border border-border bg-secondary/40 transition-all duration-300 ${
+                    i % 2 === 0
+                      ? "hover:border-neon-cyan/50"
+                      : "hover:border-neon-fuchsia/50"
+                  }`}
+                >
+                  <div className="flex flex-col items-center justify-center gap-2 py-5">
+                    <div
+                      className={`flex h-10 w-10 items-center justify-center rounded border border-border bg-background transition-shadow ${
+                        i % 2 === 0
+                          ? "group-hover:shadow-[0_0_15px_rgba(34,211,238,0.25)]"
+                          : "group-hover:shadow-[0_0_15px_rgba(217,70,239,0.25)]"
+                      }`}
+                    >
+                      <span className="text-xl font-bold text-foreground">
+                        {q.letter}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                      {q.label}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Tunnel log */}
+            <div className="rounded-lg border border-border bg-card/60 p-4 font-mono text-[11px] backdrop-blur">
+              <div className="mb-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Tunnel log
+              </div>
+              {log.length === 0 ? (
+                <div className="text-muted-foreground/60">
+                  &gt; idle — no active tunnel
+                </div>
+              ) : (
+                log.map((l, i) => (
+                  <div
+                    key={`${l}-${i}`}
+                    className={i === 0 ? "text-neon-cyan" : "text-muted-foreground"}
+                  >
+                    {l}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
-        <div className="pointer-events-none absolute bottom-4 left-4 h-24 w-24 border-b-2 border-l-2 border-border">
-          <div className="ml-2 mt-16 font-mono text-[10px] text-muted-foreground">
-            LATENCY: 12MS
-          </div>
-        </div>
-        <div className="pointer-events-none absolute bottom-4 right-4 h-24 w-24 border-b-2 border-r-2 border-border" />
       </div>
     </div>
   );
