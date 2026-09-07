@@ -49,6 +49,18 @@ const QUICK_LINKS = [
   { label: "Wikipedia", letter: "W", url: "https://www.wikipedia.org" },
 ];
 
+const GAMES: { label: string; icon: string; tag: string; url: string }[] = [
+  { label: "2048", icon: "🔢", tag: "Puzzle", url: "https://play2048.co" },
+  { label: "Slither.io", icon: "🐍", tag: "IO · Multiplayer", url: "https://slither.io" },
+  { label: "Krunker", icon: "🔫", tag: "FPS", url: "https://krunker.io" },
+  { label: "Skribbl.io", icon: "✏️", tag: "Party", url: "https://skribbl.io" },
+  { label: "Paper.io", icon: "🟦", tag: "IO", url: "https://paper-io.com" },
+  { label: "Lichess", icon: "♟️", tag: "Chess", url: "https://lichess.org" },
+  { label: "Tetris", icon: "🧱", tag: "Arcade", url: "https://tetr.io" },
+  { label: "CrazyGames", icon: "🎲", tag: "Game hub", url: "https://www.crazygames.com" },
+  { label: "Poki", icon: "🕹️", tag: "Game hub", url: "https://poki.com" },
+];
+
 type Node = {
   id: string;
   city: string;
