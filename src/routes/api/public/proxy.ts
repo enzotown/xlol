@@ -110,6 +110,10 @@ async function handleProxy(request: Request): Promise<Response> {
     return new Response(rewritten, { status: upstream.status, headers });
   }
 
+  // Static assets (images, css, js, fonts) can be cached to speed up browsing
+  if (!contentType.includes("text/html")) {
+    headers.set("cache-control", "public, max-age=3600");
+  }
   return new Response(upstream.body, { status: upstream.status, headers });
 }
 

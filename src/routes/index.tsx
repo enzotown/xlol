@@ -49,6 +49,18 @@ const QUICK_LINKS = [
   { label: "Wikipedia", letter: "W", url: "https://www.wikipedia.org" },
 ];
 
+const GAMES: { label: string; icon: string; tag: string; url: string }[] = [
+  { label: "2048", icon: "🔢", tag: "Puzzle", url: "https://play2048.co" },
+  { label: "Slither.io", icon: "🐍", tag: "IO · Multiplayer", url: "https://slither.io" },
+  { label: "Krunker", icon: "🔫", tag: "FPS", url: "https://krunker.io" },
+  { label: "Skribbl.io", icon: "✏️", tag: "Party", url: "https://skribbl.io" },
+  { label: "Paper.io", icon: "🟦", tag: "IO", url: "https://paper-io.com" },
+  { label: "Lichess", icon: "♟️", tag: "Chess", url: "https://lichess.org" },
+  { label: "Tetris", icon: "🧱", tag: "Arcade", url: "https://tetr.io" },
+  { label: "CrazyGames", icon: "🎲", tag: "Game hub", url: "https://www.crazygames.com" },
+  { label: "Poki", icon: "🕹️", tag: "Game hub", url: "https://poki.com" },
+];
+
 type Node = {
   id: string;
   city: string;
@@ -126,8 +138,9 @@ function Index() {
 
   // VPN state
   const [status, setStatus] = useState<Status>("off");
-  const [node, setNode] = useState<Node>(NODES[0]);
+  const [node, setNode] = useState<Node>(NODES[0]!);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [tab, setTab] = useState<"games" | "sites">("games");
   const [uptime, setUptime] = useState(0);
   const [ping, setPing] = useState(node.ping);
   const [down, setDown] = useState(0);
@@ -499,37 +512,69 @@ function Index() {
               <p className="font-mono text-sm text-destructive">{error}</p>
             )}
 
-            {/* Quick tiles */}
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {QUICK_LINKS.map((q, i) => (
+            {/* Tabs */}
+            <div className="flex gap-2">
+              {(["games", "sites"] as const).map((t) => (
                 <button
-                  key={q.url}
-                  onClick={() => go(q.url)}
-                  className={`group relative rounded-lg border border-border bg-secondary/40 transition-all duration-300 ${
-                    i % 2 === 0
-                      ? "hover:border-neon-cyan/50"
-                      : "hover:border-neon-fuchsia/50"
+                  key={t}
+                  onClick={() => setTab(t)}
+                  className={`rounded-md border px-4 py-2 text-[11px] font-bold uppercase tracking-widest transition-colors ${
+                    tab === t
+                      ? "border-neon-cyan/60 bg-neon-cyan/10 text-neon-cyan"
+                      : "border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <div className="flex flex-col items-center justify-center gap-2 py-5">
-                    <div
-                      className={`flex h-10 w-10 items-center justify-center rounded border border-border bg-background transition-shadow ${
-                        i % 2 === 0
-                          ? "group-hover:shadow-[0_0_15px_rgba(34,211,238,0.25)]"
-                          : "group-hover:shadow-[0_0_15px_rgba(217,70,239,0.25)]"
-                      }`}
-                    >
-                      <span className="text-xl font-bold text-foreground">
-                        {q.letter}
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                      {q.label}
-                    </span>
-                  </div>
+                  {t === "games" ? "🎮 Arcade" : "🌐 Sites"}
                 </button>
               ))}
             </div>
+
+            {tab === "games" ? (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                {GAMES.map((g) => (
+                  <button
+                    key={g.url}
+                    onClick={() => go(g.url)}
+                    className="group flex items-center gap-3 rounded-lg border border-border bg-secondary/40 p-3 text-left transition-all duration-300 hover:border-neon-fuchsia/60 hover:shadow-[0_0_20px_rgba(217,70,239,0.18)]"
+                  >
+                    <span className="text-2xl">{g.icon}</span>
+                    <span>
+                      <span className="block text-sm font-semibold">
+                        {g.label}
+                      </span>
+                      <span className="block font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                        {g.tag}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {QUICK_LINKS.map((q, i) => (
+                  <button
+                    key={q.url}
+                    onClick={() => go(q.url)}
+                    className={`group relative rounded-lg border border-border bg-secondary/40 transition-all duration-300 ${
+                      i % 2 === 0
+                        ? "hover:border-neon-cyan/50"
+                        : "hover:border-neon-fuchsia/50"
+                    }`}
+                  >
+                    <div className="flex flex-col items-center justify-center gap-2 py-5">
+                      <div className="flex h-10 w-10 items-center justify-center rounded border border-border bg-background">
+                        <span className="text-xl font-bold text-foreground">
+                          {q.letter}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                        {q.label}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Tunnel log */}
             <div className="rounded-lg border border-border bg-card/60 p-4 font-mono text-[11px] backdrop-blur">
