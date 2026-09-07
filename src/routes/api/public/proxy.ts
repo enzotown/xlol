@@ -148,12 +148,32 @@ async function handleProxy(request: Request): Promise<Response> {
     return new Response(rewritten, { status: upstream.status, headers });
   }
 
-  // Static assets (images, css, js, fonts) can be cached to speed up browsing
-  if (!contentType.includes("text/html")) {
+  if (contentType.includes("text/css")) {
+    const css = await upstream.text();
+    const finalUrl = upstream.url || targetUrl.toString();
+    const rewritten = css.replace(
+      /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi,
+      (match, q: string, raw: string) => {
+        if (!raw || /^(data:|blob:|#)/i.test(raw)) return match;
+        try {
+          const abs = new URL(raw, finalUrl).toString();
+          return `url(${q}${proxiedUrl(abs, proxyOrigin)}${q})`;
+        } catch {
+          return match;
+        }
+      },
+    );
+    headers.set("content-type", "text/css; charset=utf-8");
     headers.set("cache-control", "public, max-age=3600");
+    headers.delete("content-length");
+    return new Response(rewritten, { status: upstream.status, headers });
   }
+
+  // Static assets (images, js, fonts) can be cached to speed up browsing
+  headers.set("cache-control", "public, max-age=3600");
   return new Response(upstream.body, { status: upstream.status, headers });
 }
+
 
 export const Route = createFileRoute("/api/public/proxy")({
   server: {
