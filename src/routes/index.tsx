@@ -135,6 +135,15 @@ function Index() {
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [stalled, setStalled] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Browsing history + bookmarks
+  const [history, setHistory] = useState<string[]>([]);
+  const [hIndex, setHIndex] = useState(-1);
+  const [favs, setFavs] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
 
   // VPN state
   const [status, setStatus] = useState<Status>("off");
@@ -153,6 +162,44 @@ function Index() {
 
   const pushLog = (line: string) =>
     setLog((l) => [`> ${line}`, ...l].slice(0, 6));
+
+  // Restore bookmarks / recents
+  useEffect(() => {
+    try {
+      const f = localStorage.getItem("nebula.favs");
+      const r = localStorage.getItem("nebula.recent");
+      if (f) setFavs(JSON.parse(f) as string[]);
+      if (r) setRecent(JSON.parse(r) as string[]);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const persistFavs = (next: string[]) => {
+    setFavs(next);
+    try {
+      localStorage.setItem("nebula.favs", JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // Watchdog: if a page takes too long, tell the user instead of spinning forever
+  useEffect(() => {
+    if (!loading) {
+      setStalled(false);
+      return;
+    }
+    const slow = setTimeout(() => setStalled(true), 6000);
+    const dead = setTimeout(() => {
+      setLoading(false);
+      setFailed(true);
+    }, 20000);
+    return () => {
+      clearTimeout(slow);
+      clearTimeout(dead);
+    };
+  }, [loading, current, reloadKey]);
 
   // Live telemetry while connected
   useEffect(() => {
@@ -192,6 +239,14 @@ function Index() {
     if (killSwitch) setCurrent(null);
   };
 
+  const open = (url: string) => {
+    setError(null);
+    setFailed(false);
+    setCurrent(url);
+    setInput(url);
+    setLoading(true);
+  };
+
   const go = (raw: string) => {
     if (status !== "on" && killSwitch) {
       setError("Kill switch active — connect the tunnel before browsing.");
@@ -202,26 +257,93 @@ function Index() {
       setError("Invalid target — enter a valid address, e.g. twitch.tv");
       return;
     }
-    setError(null);
-    setCurrent(url);
-    setInput(url);
-    setLoading(true);
+    open(url);
+    setHistory((h) => [...h.slice(0, hIndex + 1), url]);
+    setHIndex((i) => i + 1);
+    setRecent((r) => {
+      const next = [url, ...r.filter((x) => x !== url)].slice(0, 8);
+      try {
+        localStorage.setItem("nebula.recent", JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
     pushLog(`route ${new URL(url).hostname} via ${node.id}`);
+  };
+
+  const back = () => {
+    if (hIndex <= 0) return;
+    const i = hIndex - 1;
+    setHIndex(i);
+    open(history[i]!);
+  };
+
+  const forward = () => {
+    if (hIndex >= history.length - 1) return;
+    const i = hIndex + 1;
+    setHIndex(i);
+    open(history[i]!);
+  };
+
+  const reload = () => {
+    setFailed(false);
+    setLoading(true);
+    setReloadKey((k) => k + 1);
+  };
+
+  const toggleFav = () => {
+    if (!current) return;
+    persistFavs(
+      favs.includes(current)
+        ? favs.filter((f) => f !== current)
+        : [current, ...favs].slice(0, 12),
+    );
   };
 
   const exitIp = status === "on" ? fakeIp(node.id) : "—.—.—.—";
 
   /* ---------------- Browsing view ---------------- */
   if (current) {
+    const host = (() => {
+      try {
+        return new URL(current).hostname;
+      } catch {
+        return current;
+      }
+    })();
     return (
       <div className="flex h-screen flex-col bg-background font-display text-foreground">
         <div className="border-b border-border bg-card">
-          <div className="flex items-center gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-2 px-4 py-2.5">
             <button
               onClick={() => setCurrent(null)}
               className="rounded-md border border-border px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-muted-foreground transition-colors hover:border-neon-cyan/50 hover:text-neon-cyan"
             >
               ◈ Nebula
+            </button>
+            <button
+              onClick={back}
+              disabled={hIndex <= 0}
+              aria-label="Back"
+              className="rounded-md border border-border px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:text-neon-cyan disabled:opacity-30"
+            >
+              ←
+            </button>
+            <button
+              onClick={forward}
+              disabled={hIndex >= history.length - 1}
+              aria-label="Forward"
+              className="rounded-md border border-border px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:text-neon-cyan disabled:opacity-30"
+            >
+              →
+            </button>
+            <button
+              onClick={reload}
+              aria-label="Reload"
+              className="rounded-md border border-border px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:text-neon-cyan"
+            >
+              ⟳
             </button>
             <form
               className="flex flex-1 items-center gap-2"
@@ -239,6 +361,18 @@ function Index() {
                 autoCapitalize="off"
                 autoCorrect="off"
               />
+              <button
+                type="button"
+                onClick={toggleFav}
+                aria-label="Bookmark"
+                className={`h-9 rounded-md border border-border px-3 text-sm transition-colors ${
+                  favs.includes(current)
+                    ? "text-neon-fuchsia"
+                    : "text-muted-foreground hover:text-neon-fuchsia"
+                }`}
+              >
+                ★
+              </button>
               <button
                 type="submit"
                 className="h-9 rounded-md bg-primary px-4 text-xs font-bold uppercase tracking-widest text-primary-foreground transition-colors hover:bg-neon-cyan/80"
@@ -263,9 +397,7 @@ function Index() {
               SESSION {formatTime(uptime)}
             </span>
             {blockAds && (
-              <span className="text-muted-foreground">
-                BLOCKED {blocked}
-              </span>
+              <span className="text-muted-foreground">BLOCKED {blocked}</span>
             )}
             <button
               onClick={disconnect}
@@ -277,21 +409,62 @@ function Index() {
           {loading && (
             <div className="flex items-center gap-2 border-t border-border bg-muted/40 px-4 py-1.5 font-mono text-xs text-neon-cyan">
               <span className="h-2 w-2 animate-pulse rounded-full bg-neon-cyan" />
-              Tunneling → {current}
+              {stalled
+                ? `Still tunneling ${host} — big sites take a moment…`
+                : `Tunneling → ${host}`}
             </div>
           )}
         </div>
-        <iframe
-          key={current}
-          src={`/api/public/proxy?url=${encodeURIComponent(current)}`}
-          title={`Proxied view of ${current}`}
-          className="w-full flex-1 bg-background"
-          onLoad={() => setLoading(false)}
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        />
+        {failed ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+            <p className="font-mono text-sm text-destructive">
+              {host} did not finish loading through the tunnel.
+            </p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Some sites block being shown inside another page. Try reloading,
+              or open it in a new tab.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={reload}
+                className="rounded-md bg-primary px-5 py-2 text-xs font-bold uppercase tracking-widest text-primary-foreground"
+              >
+                Retry
+              </button>
+              <a
+                href={current}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-md border border-border px-5 py-2 text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-neon-cyan"
+              >
+                Open in new tab
+              </a>
+              <button
+                onClick={() => setCurrent(null)}
+                className="rounded-md border border-border px-5 py-2 text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-neon-cyan"
+              >
+                Home
+              </button>
+            </div>
+          </div>
+        ) : (
+          <iframe
+            key={`${current}-${reloadKey}`}
+            src={`/api/public/proxy?url=${encodeURIComponent(current)}`}
+            title={`Proxied view of ${current}`}
+            className="w-full flex-1 bg-background"
+            onLoad={() => setLoading(false)}
+            onError={() => {
+              setLoading(false);
+              setFailed(true);
+            }}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          />
+        )}
       </div>
     );
   }
+
 
   /* ---------------- Dashboard ---------------- */
   const statusColor =
