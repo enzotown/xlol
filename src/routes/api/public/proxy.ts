@@ -34,8 +34,13 @@ function isPrivateHost(hostname: string): boolean {
   return false;
 }
 
+function proxiedUrl(absolute: string, proxyOrigin: string): string {
+  return `${proxyOrigin}/api/public/proxy?url=${encodeURIComponent(absolute)}`;
+}
+
 function rewriteHtml(html: string, baseUrl: string, proxyOrigin: string): string {
   let out = html;
+
   // Ensure relative URLs resolve against the target site
   if (/<base[\s>]/i.test(out)) {
     out = out.replace(/<base[^>]*>/i, `<base href="${baseUrl}">`);
@@ -44,15 +49,48 @@ function rewriteHtml(html: string, baseUrl: string, proxyOrigin: string): string
   } else {
     out = `<head><base href="${baseUrl}"></head>` + out;
   }
-  // Route same-origin absolute paths through the proxy so links keep working
-  const origin = new URL(baseUrl).origin;
+
+  const skip = /^(data:|blob:|javascript:|mailto:|tel:|about:|#)/i;
+
+  // Rewrite every href/src/action through the proxy, fully resolved + encoded
   out = out.replace(
-    /(href|src|action)\s*=\s*(["'])\/(?!\/)/gi,
-    (_m, attr, q) =>
-      `${attr}=${q}${proxyOrigin}/api/public/proxy?url=${encodeURIComponent(origin + "/")}`,
+    /\s(href|src|action|poster)\s*=\s*("([^"]*)"|'([^']*)')/gi,
+    (match, attr: string, _quoted: string, dq?: string, sq?: string) => {
+      const raw = (dq ?? sq ?? "").trim();
+      if (!raw || skip.test(raw)) return match;
+      try {
+        const abs = new URL(raw, baseUrl).toString();
+        return ` ${attr}="${proxiedUrl(abs, proxyOrigin)}"`;
+      } catch {
+        return match;
+      }
+    },
   );
+
+  // srcset: comma separated "url descriptor" pairs
+  out = out.replace(
+    /\ssrcset\s*=\s*("([^"]*)"|'([^']*)')/gi,
+    (match, _q: string, dq?: string, sq?: string) => {
+      const raw = dq ?? sq ?? "";
+      if (!raw.trim()) return match;
+      try {
+        const parts = raw.split(",").map((part) => {
+          const bits = part.trim().split(/\s+/);
+          const u = bits.shift();
+          if (!u || skip.test(u)) return part.trim();
+          const abs = new URL(u, baseUrl).toString();
+          return [proxiedUrl(abs, proxyOrigin), ...bits].join(" ");
+        });
+        return ` srcset="${parts.join(", ")}"`;
+      } catch {
+        return match;
+      }
+    },
+  );
+
   return out;
 }
+
 
 async function handleProxy(request: Request): Promise<Response> {
   const reqUrl = new URL(request.url);
