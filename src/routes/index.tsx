@@ -126,7 +126,7 @@ function Index() {
 
   // VPN state
   const [status, setStatus] = useState<Status>("off");
-  const [node, setNode] = useState<Node>(NODES[0]);
+  const [node, setNode] = useState<Node>(NODES[0]!);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [uptime, setUptime] = useState(0);
   const [ping, setPing] = useState(node.ping);
