@@ -140,6 +140,7 @@ function Index() {
   const [status, setStatus] = useState<Status>("off");
   const [node, setNode] = useState<Node>(NODES[0]!);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [tab, setTab] = useState<"games" | "sites">("games");
   const [uptime, setUptime] = useState(0);
   const [ping, setPing] = useState(node.ping);
   const [down, setDown] = useState(0);
