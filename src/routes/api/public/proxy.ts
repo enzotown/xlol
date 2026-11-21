@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isPrivateHost, proxiedUrl, rewriteCss, rewriteHtml } from "@/lib/proxy-rewrite";
 
-const HOP_BY_HOP = new Set([
+const STRIP_RESPONSE = new Set([
   "connection",
   "keep-alive",
   "proxy-authenticate",
@@ -15,171 +16,137 @@ const HOP_BY_HOP = new Set([
   "content-security-policy-report-only",
   "x-frame-options",
   "strict-transport-security",
-  "frame-ancestors",
+  "cross-origin-opener-policy",
+  "cross-origin-embedder-policy",
+  "cross-origin-resource-policy",
+  "permissions-policy",
+  "report-to",
+  "nel",
+  "link",
+  "set-cookie",
+  "alt-svc",
+  "location",
 ]);
 
-function isPrivateHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  if (h === "localhost" || h === "::1" || h === "[::1]") return true;
-  if (h.endsWith(".localhost") || h.endsWith(".internal")) return true;
-  // IPv4 private/loopback/link-local ranges
-  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (m) {
-    const [a, b] = [Number(m[1]), Number(m[2])];
-    if (a === 10 || a === 127 || a === 0) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-  }
-  return false;
+function errorPage(title: string, detail: string, target: string | null, status: number) {
+  const safe = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${safe(title)}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d14;color:#e8ecf5;font:16px/1.5 system-ui,sans-serif}
+.c{max-width:30rem;text-align:center;padding:2rem}h1{font-size:1.4rem;margin:.5rem 0}p{color:#8b93a7}
+.b{font-size:3rem}a{display:inline-block;margin-top:1rem;padding:.6rem 1.2rem;border-radius:.5rem;background:#38d9f5;color:#0b0d14;text-decoration:none;font-weight:700}</style></head>
+<body><div class="c"><div class="b">🛰️</div><h1>${safe(title)}</h1><p>${safe(detail)}</p>${
+    target ? `<p style="font-family:monospace;font-size:12px;word-break:break-all">${safe(target)}</p>` : ""
+  }<a href="javascript:location.reload()">Try again</a></div>
+<script>try{parent.postMessage({nebula:"error",url:${JSON.stringify(target ?? "")}},"*")}catch(e){}</script></body></html>`;
+  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8" } });
 }
-
-function proxiedUrl(absolute: string, proxyOrigin: string): string {
-  return `${proxyOrigin}/api/public/proxy?url=${encodeURIComponent(absolute)}`;
-}
-
-function rewriteHtml(html: string, baseUrl: string, proxyOrigin: string): string {
-  let out = html;
-
-  // Ensure relative URLs resolve against the target site
-  if (/<base[\s>]/i.test(out)) {
-    out = out.replace(/<base[^>]*>/i, `<base href="${baseUrl}">`);
-  } else if (/<head[^>]*>/i.test(out)) {
-    out = out.replace(/<head[^>]*>/i, (m) => `${m}<base href="${baseUrl}">`);
-  } else {
-    out = `<head><base href="${baseUrl}"></head>` + out;
-  }
-
-  const skip = /^(data:|blob:|javascript:|mailto:|tel:|about:|#)/i;
-
-  // Rewrite every href/src/action through the proxy, fully resolved + encoded
-  out = out.replace(
-    /\s(href|src|action|poster)\s*=\s*("([^"]*)"|'([^']*)')/gi,
-    (match, attr: string, _quoted: string, dq?: string, sq?: string) => {
-      const raw = (dq ?? sq ?? "").trim();
-      if (!raw || skip.test(raw)) return match;
-      try {
-        const abs = new URL(raw, baseUrl).toString();
-        return ` ${attr}="${proxiedUrl(abs, proxyOrigin)}"`;
-      } catch {
-        return match;
-      }
-    },
-  );
-
-  // srcset: comma separated "url descriptor" pairs
-  out = out.replace(
-    /\ssrcset\s*=\s*("([^"]*)"|'([^']*)')/gi,
-    (match, _q: string, dq?: string, sq?: string) => {
-      const raw = dq ?? sq ?? "";
-      if (!raw.trim()) return match;
-      try {
-        const parts = raw.split(",").map((part) => {
-          const bits = part.trim().split(/\s+/);
-          const u = bits.shift();
-          if (!u || skip.test(u)) return part.trim();
-          const abs = new URL(u, baseUrl).toString();
-          return [proxiedUrl(abs, proxyOrigin), ...bits].join(" ");
-        });
-        return ` srcset="${parts.join(", ")}"`;
-      } catch {
-        return match;
-      }
-    },
-  );
-
-  return out;
-}
-
 
 async function handleProxy(request: Request): Promise<Response> {
   const reqUrl = new URL(request.url);
   const target = reqUrl.searchParams.get("url");
   const proxyOrigin = reqUrl.origin;
 
-  if (!target) {
-    return new Response("Missing ?url= parameter", { status: 400 });
-  }
+  if (!target) return errorPage("No address given", "Type a website into the Nebula address bar.", null, 400);
 
   let targetUrl: URL;
   try {
     targetUrl = new URL(target);
   } catch {
-    return new Response("Invalid URL", { status: 400 });
+    return errorPage("That address looks wrong", "Check the spelling and try again.", target, 400);
   }
-
   if (targetUrl.protocol !== "http:" && targetUrl.protocol !== "https:") {
-    return new Response("Only http(s) URLs are allowed", { status: 400 });
+    return errorPage("Unsupported address", "Only normal web addresses (http/https) work.", target, 400);
   }
   if (isPrivateHost(targetUrl.hostname)) {
-    return new Response("This address is not allowed", { status: 403 });
+    return errorPage("Blocked address", "Private network addresses can't be opened.", target, 403);
   }
+
+  const method = request.method.toUpperCase();
+  const hasBody = method !== "GET" && method !== "HEAD";
+  const fwd: Record<string, string> = {
+    "user-agent":
+      request.headers.get("user-agent") ??
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    accept:
+      request.headers.get("accept") ??
+      "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "accept-language": request.headers.get("accept-language") ?? "en-US,en;q=0.9",
+    referer: `${targetUrl.origin}/`,
+  };
+  const ct = request.headers.get("content-type");
+  if (ct) fwd["content-type"] = ct;
+  if (hasBody) fwd["origin"] = targetUrl.origin;
+  const range = request.headers.get("range");
+  if (range) fwd["range"] = range;
 
   let upstream: Response;
   try {
     upstream = await fetch(targetUrl.toString(), {
-      method: request.method === "POST" ? "POST" : "GET",
-      headers: {
-        "user-agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
-        accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-        "accept-language": "en-US,en;q=0.9",
-      },
-      body: request.method === "POST" ? await request.text() : null,
+      method,
+      headers: fwd,
+      body: hasBody ? await request.arrayBuffer() : null,
       redirect: "follow",
     });
   } catch {
-    return new Response("Could not reach that site", { status: 502 });
+    return errorPage(
+      "Couldn't reach that site",
+      "The site didn't answer. It may be down, or it blocks proxies.",
+      target,
+      502,
+    );
   }
 
   const headers = new Headers();
   upstream.headers.forEach((value, key) => {
-    if (!HOP_BY_HOP.has(key.toLowerCase())) headers.set(key, value);
+    if (!STRIP_RESPONSE.has(key.toLowerCase())) headers.set(key, value);
   });
+  headers.set("access-control-allow-origin", "*");
 
-  const contentType = upstream.headers.get("content-type") ?? "";
-  if (contentType.includes("text/html")) {
+  const finalUrl = upstream.url || targetUrl.toString();
+  const contentType = (upstream.headers.get("content-type") ?? "").toLowerCase();
+
+  if (contentType.includes("text/html") || contentType.includes("application/xhtml")) {
     const html = await upstream.text();
-    const finalUrl = upstream.url || targetUrl.toString();
-    const rewritten = rewriteHtml(html, finalUrl, proxyOrigin);
     headers.set("content-type", "text/html; charset=utf-8");
-    headers.delete("content-length");
-    return new Response(rewritten, { status: upstream.status, headers });
+    headers.set("cache-control", "no-store");
+    return new Response(rewriteHtml(html, finalUrl, proxyOrigin), { status: upstream.status, headers });
   }
 
   if (contentType.includes("text/css")) {
     const css = await upstream.text();
-    const finalUrl = upstream.url || targetUrl.toString();
-    const rewritten = css.replace(
-      /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi,
-      (match, q: string, raw: string) => {
-        if (!raw || /^(data:|blob:|#)/i.test(raw)) return match;
-        try {
-          const abs = new URL(raw, finalUrl).toString();
-          return `url(${q}${proxiedUrl(abs, proxyOrigin)}${q})`;
-        } catch {
-          return match;
-        }
-      },
-    );
     headers.set("content-type", "text/css; charset=utf-8");
     headers.set("cache-control", "public, max-age=3600");
-    headers.delete("content-length");
-    return new Response(rewritten, { status: upstream.status, headers });
+    return new Response(rewriteCss(css, finalUrl, proxyOrigin), { status: upstream.status, headers });
   }
 
-  // Static assets (images, js, fonts) can be cached to speed up browsing
-  headers.set("cache-control", "public, max-age=3600");
+  // Keep redirects that slipped through pointing back at the proxy.
+  const loc = upstream.headers.get("location");
+  if (loc && upstream.status >= 300 && upstream.status < 400) {
+    headers.set("location", proxiedUrl(new URL(loc, finalUrl).toString(), proxyOrigin));
+  }
+
+  if (!headers.has("cache-control")) headers.set("cache-control", "public, max-age=3600");
   return new Response(upstream.body, { status: upstream.status, headers });
 }
-
 
 export const Route = createFileRoute("/api/public/proxy")({
   server: {
     handlers: {
       GET: async ({ request }) => handleProxy(request),
       POST: async ({ request }) => handleProxy(request),
+      PUT: async ({ request }) => handleProxy(request),
+      PATCH: async ({ request }) => handleProxy(request),
+      DELETE: async ({ request }) => handleProxy(request),
+      OPTIONS: async () =>
+        new Response(null, {
+          status: 204,
+          headers: {
+            "access-control-allow-origin": "*",
+            "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+            "access-control-allow-headers": "*",
+          },
+        }),
     },
   },
 });
