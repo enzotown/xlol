@@ -70,14 +70,14 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.1 0.01 260);
+  --background: oklch(0.15 0.005 180);
   --foreground: oklch(0.96 0.01 250);
-  --card: oklch(0.13 0.015 260);
+  --card: oklch(0.19 0.006 180);
   --card-foreground: oklch(0.96 0.01 250);
   --popover: oklch(0.13 0.015 260);
   --popover-foreground: oklch(0.96 0.01 250);
-  --primary: oklch(0.85 0.14 200);
-  --primary-foreground: oklch(0.1 0.01 260);
+  --primary: oklch(0.63 0.22 18);
+  --primary-foreground: oklch(0.98 0 0);
   --secondary: oklch(0.18 0.02 265);
   --secondary-foreground: oklch(0.96 0.01 250);
   --muted: oklch(0.18 0.02 265);
@@ -88,7 +88,7 @@
   --destructive-foreground: oklch(0.96 0.01 250);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.85 0.14 200);
+  --ring: oklch(0.63 0.22 18);
   --chart-1: oklch(0.85 0.14 200);
   --chart-2: oklch(0.7 0.28 330);
   --chart-3: oklch(0.75 0.15 160);
