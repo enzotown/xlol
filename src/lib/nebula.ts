@@ -97,6 +97,8 @@ export const APPS: Launchable[] = [
   { name: "GitHub", url: "https://github.com/", icon: "🐙", tag: "Code", direct: false },
   { name: "Discord", url: "https://discord.com/app", icon: "💬", tag: "Chat", direct: false },
   { name: "TikTok", url: "https://www.tiktok.com/", icon: "🎵", tag: "Video", direct: false },
+  { name: "wx", url: "https://wx.lovable.app/", icon: "🌦️", tag: "App", direct: true },
+  { name: "kiwi", url: "https://kiwi.lovable.app/", icon: "🥝", tag: "Website", direct: true },
   { name: "now.gg", url: "https://now.gg/", icon: "☁️", tag: "Cloud gaming", direct: false },
 ];
 
@@ -119,6 +121,8 @@ export const HOME_TILES: HomeTile[] = [
   { label: "Reddit", tone: "reddit", url: "https://www.reddit.com/", icon: "👽" },
   { label: "TikTok", tone: "tiktok", url: "https://www.tiktok.com/", icon: "🎵" },
   { label: "Twitch", tone: "twitch", url: "https://www.twitch.tv/", icon: "📺" },
+  { label: "wx", tone: "light", url: "https://wx.lovable.app/", icon: "🌦️" },
+  { label: "kiwi", tone: "light", url: "https://kiwi.lovable.app/", icon: "🥝" },
 ];
 
 export const TAGLINES = [
